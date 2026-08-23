@@ -191,6 +191,7 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
             end_date=datetime.combine(repeat_until_date, datetime.max.time()),
         )
         db.add(series_obj)
+        db.flush()
 
         for occ_start, occ_end in candidate_occurrences:
             if check_booking_conflict(db, req.room_id, occ_start, occ_end):
