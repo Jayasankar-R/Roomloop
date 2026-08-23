@@ -134,14 +134,14 @@ def create_single_booking(req: SingleBookingRequest, db: Session = Depends(get_d
     db.refresh(booking)
 
     return BookingResponse(
-        id=booking.id,
-        room_id=booking.room_id,
-        user=booking.user,
+        id=str(booking.id),
+        room_id=str(booking.room_id),
+        user=str(booking.user),
         start_time=format_iso_datetime(booking.start_time),
         end_time=format_iso_datetime(booking.end_time),
-        status=booking.status,
-        series_id=booking.series_id,
-        timezone=booking.timezone
+        status=str(booking.status),
+        series_id=str(booking.series_id) if booking.series_id else None,
+        timezone=str(booking.timezone) if booking.timezone else None
     )
 
 @router.post("/bookings/recurring", response_model=RecurringBookingResponse, status_code=status.HTTP_201_CREATED)
@@ -216,14 +216,14 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
     for b in created_bookings:
         db.refresh(b)
         response_occurrences.append(BookingResponse(
-            id=b.id,
-            room_id=b.room_id,
-            user=b.user,
+            id=str(b.id),
+            room_id=str(b.room_id),
+            user=str(b.user),
             start_time=format_iso_datetime(b.start_time),
             end_time=format_iso_datetime(b.end_time),
-            status=b.status,
-            series_id=b.series_id,
-            timezone=b.timezone
+            status=str(b.status),
+            series_id=str(b.series_id) if b.series_id else None,
+            timezone=str(b.timezone) if b.timezone else None
         ))
 
     return RecurringBookingResponse(
@@ -247,14 +247,14 @@ def cancel_booking(booking_id: str, db: Session = Depends(get_db)):
     db.refresh(booking)
 
     return BookingResponse(
-        id=booking.id,
-        room_id=booking.room_id,
-        user=booking.user,
+        id=str(booking.id),
+        room_id=str(booking.room_id),
+        user=str(booking.user),
         start_time=format_iso_datetime(booking.start_time),
         end_time=format_iso_datetime(booking.end_time),
-        status=booking.status,
-        series_id=booking.series_id,
-        timezone=booking.timezone
+        status=str(booking.status),
+        series_id=str(booking.series_id) if booking.series_id else None,
+        timezone=str(booking.timezone) if booking.timezone else None
     )
 
 @router.delete("/series/{series_id}")
