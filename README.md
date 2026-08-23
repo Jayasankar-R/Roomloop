@@ -35,7 +35,7 @@ FastAPI
   - `users`: User identity & management (ID, email, name, creation timestamp).
   - `recurring_series`: Tracking recurring booking parents (ID, room_id, user, rule, start/end dates).
   - `bookings`: Single booking slots linked to rooms and optional recurring series.
-- Seamless fallback to `sqlite:///:memory:` for rapid in-memory automated testing.
+- Built for PostgreSQL integration.
 
 ### 2. Conflict Detection Engine (`app/modules/conflicts/` & `service.py`)
 - Implements strict interval overlap logic: `max(start1, start2) < min(end1, end2)`.
@@ -55,7 +55,7 @@ FastAPI
 
 ### Prerequisites
 - **Python 3.10+** installed.
-- **PostgreSQL** running locally or via Docker (optional for server run, SQLite fallback used for pytest).
+- **PostgreSQL** running locally or via Docker.
 
 ### 1. Environment Setup & Installation
 Activate the virtual environment and install backend dependencies:

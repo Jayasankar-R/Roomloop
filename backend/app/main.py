@@ -22,6 +22,9 @@ from app.modules.conflicts.service import check_booking_conflict
 
 from app.database import engine, Base
 
+# Ensure all database tables exist
+Base.metadata.create_all(bind=engine)
+
 app = FastAPI(
     title="RoomLoop API",
     description="Internal Meeting-Room Booking System API",
@@ -167,7 +170,7 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
     if end_dt <= start_dt:
         raise HTTPException(status_code=400, detail="End time must be after start time")
 
-    tz_name = req.timezone or room.timezone or "UTC"
+    tz_name: str = str(req.timezone or room.timezone or "UTC")
     
     # Generate all candidate wall-clock occurrences
     candidate_occurrences = generate_wall_clock_occurrences(
@@ -261,7 +264,7 @@ def cancel_booking(booking_id: str, db: Session = Depends(get_db)):
 def cancel_recurring_series(
     series_id: str,
     cancel_past: bool = False,
-    now_str: str = None,
+    now_str: str | None = None,
     db: Session = Depends(get_db)
 ):
     """
