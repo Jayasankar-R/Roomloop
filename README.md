@@ -74,22 +74,21 @@ pip install -r backend/requirements.txt
 ### 2. PostgreSQL Configuration (Environment Variables)
 By default, the application connects to PostgreSQL using:
 ```bash
-export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/roomloop"
+export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/RoomLoop"
 ```
 
 ---
 
 ## 🖥️ Running the Backend Server
 
-Start the FastAPI application using `uvicorn`:
+Start the FastAPI application using python or uvicorn:
 
 ```bash
-# Option A: From workspace root with PYTHONPATH set
-PYTHONPATH=backend uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+# Option A: Using .venv python directly from workspace root
+PYTHONPATH=backend .venv/bin/python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-# Option B: Navigate to backend folder
-cd backend
-python -m uvicorn app.main:app --reload --port 8000
+# Option B: After activating venv (source .venv/bin/activate)
+PYTHONPATH=backend python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Once running, the backend API will be available at `http://127.0.0.1:8000`.
