@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, date
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -74,23 +75,23 @@ def get_rooms(db: Session = Depends(get_db)):
     return rooms
 
 @router.get("/bookings", response_model=List[BookingResponse])
-def get_bookings(room_id: str = None, db: Session = Depends(get_db)):
-    query = db.query(Booking)
+def get_bookings(room_id: str | None = None, db: Session = Depends(get_db)):
+    stmt = select(Booking)
     if room_id:
-        query = query.filter(Booking.room_id == room_id)
-    bookings = query.all()
+        stmt = stmt.where(Booking.room_id == room_id)
+    bookings = db.scalars(stmt).all()
     
     res = []
     for b in bookings:
         res.append(BookingResponse(
-            id=b.id,
-            room_id=b.room_id,
-            user=b.user,
+            id=str(b.id),
+            room_id=str(b.room_id),
+            user=str(b.user),
             start_time=format_iso_datetime(b.start_time),
             end_time=format_iso_datetime(b.end_time),
-            status=b.status,
-            series_id=b.series_id,
-            timezone=b.timezone
+            status=str(b.status),
+            series_id=str(b.series_id) if b.series_id else None,
+            timezone=str(b.timezone) if b.timezone else None
         ))
     return res
 
@@ -237,7 +238,7 @@ def cancel_booking(booking_id: str, db: Session = Depends(get_db)):
     """
     Cancel a single booking occurrence.
     """
-    booking = db.query(Booking).filter(Booking.id == booking_id).first()
+    booking = db.scalar(select(Booking).where(Booking.id == booking_id))
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
 

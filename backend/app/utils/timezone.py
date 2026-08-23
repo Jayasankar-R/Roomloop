@@ -1,4 +1,5 @@
 from datetime import datetime, date, time
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 def parse_iso_datetime(dt_str: str) -> datetime:
@@ -9,7 +10,7 @@ def parse_iso_datetime(dt_str: str) -> datetime:
         dt_str = dt_str[:-1] + "+00:00"
     return datetime.fromisoformat(dt_str)
 
-def format_iso_datetime(dt: datetime) -> str:
+def format_iso_datetime(dt: datetime | Any) -> str:
     """
     Formats a datetime to ISO 8601 string preserving string compatibility.
     If offset is UTC (+00:00), outputs standard ISO string.

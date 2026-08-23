@@ -15,9 +15,6 @@ class UserCreate(UserBase):
 class UserResponse(UserBase):
     id: str
 
-    class Config:
-        from_attributes = True
-
 class RoomBase(BaseModel):
     id: str
     name: str
