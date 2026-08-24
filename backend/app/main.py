@@ -323,11 +323,11 @@ def cancel_recurring_series(
     if now_str:
         cutoff = parse_iso_datetime(now_str)
     else:
-        # Determine cutoff based on room's local wall-clock time
         first_booking = bookings[0]
         room = db.query(Room).filter(Room.id == first_booking.room_id).first()
-        tz_name = first_booking.timezone or (room.timezone if room else "UTC")
-        tz = get_zoneinfo(tz_name)
+        room_tz = str(room.timezone) if room else "UTC"
+        tz_name = first_booking.timezone or room_tz
+        tz = get_zoneinfo(str(tz_name))
         now_instant = datetime.now(timezone.utc)
         cutoff = now_instant.astimezone(tz).replace(tzinfo=None)
 
