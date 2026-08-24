@@ -29,10 +29,9 @@ class RoomCreate(RoomBase):
     pass
 
 class RoomResponse(BaseModel):
-    id: str
+    id: int | str
     name: str
     capacity: int
-    location: Optional[str] = None
 
     class Config:
         from_attributes = True

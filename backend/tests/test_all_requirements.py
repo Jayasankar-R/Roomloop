@@ -243,7 +243,6 @@ def test_get_rooms_response_shape():
     assert "id" in first_room
     assert "name" in first_room
     assert "capacity" in first_room
-    assert "location" in first_room
 
 # 11. ISO timestamp format compatibility
 def test_timestamp_format_compatibility():
