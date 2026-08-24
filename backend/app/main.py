@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,7 +17,7 @@ from app.schemas import (
     UserCreate,
     UserResponse
 )
-from app.utils.timezone import parse_iso_datetime, format_iso_datetime, generate_wall_clock_occurrences, validate_timezone
+from app.utils.timezone import parse_iso_datetime, format_iso_datetime, generate_wall_clock_occurrences, validate_timezone, get_zoneinfo
 from app.modules.conflicts.service import check_booking_conflict
 
 from app.database import engine, Base
@@ -89,9 +89,9 @@ def get_rooms(db: Session = Depends(get_db)):
     return rooms
 
 @router.get("/bookings", response_model=List[BookingResponse])
-def get_bookings(room_id: str | None = None, db: Session = Depends(get_db)):
+def get_bookings(room_id: int | None = None, db: Session = Depends(get_db)):
     stmt = select(Booking)
-    if room_id:
+    if room_id is not None:
         stmt = stmt.where(Booking.room_id == room_id)
     bookings = db.scalars(stmt).all()
     
@@ -99,7 +99,7 @@ def get_bookings(room_id: str | None = None, db: Session = Depends(get_db)):
     for b in bookings:
         res.append(BookingResponse(
             id=str(b.id),
-            room_id=str(b.room_id),
+            room_id=int(b.room_id),
             user=str(b.user),
             start_time=format_iso_datetime(b.start_time),
             end_time=format_iso_datetime(b.end_time),
@@ -118,7 +118,7 @@ def create_single_booking(req: SingleBookingRequest, db: Session = Depends(get_d
     if not req.user or not req.user.strip():
         raise HTTPException(status_code=400, detail="User field cannot be empty")
 
-    room = db.query(Room).filter(Room.id == req.room_id).first()
+    room = db.query(Room).filter(Room.id == req.room_id).with_for_update().first()
     if not room:
         raise HTTPException(status_code=404, detail="Room not found")
 
@@ -155,7 +155,7 @@ def create_single_booking(req: SingleBookingRequest, db: Session = Depends(get_d
 
     return BookingResponse(
         id=str(booking.id),
-        room_id=str(booking.room_id),
+        room_id=int(booking.room_id),
         user=str(booking.user),
         start_time=format_iso_datetime(booking.start_time),
         end_time=format_iso_datetime(booking.end_time),
@@ -176,7 +176,7 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
     if not req.user or not req.user.strip():
         raise HTTPException(status_code=400, detail="User field cannot be empty")
 
-    room = db.query(Room).filter(Room.id == req.room_id).first()
+    room = db.query(Room).filter(Room.id == req.room_id).with_for_update().first()
     if not room:
         raise HTTPException(status_code=404, detail="Room not found")
 
@@ -262,7 +262,7 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
         db.refresh(b)
         response_occurrences.append(BookingResponse(
             id=str(b.id),
-            room_id=str(b.room_id),
+            room_id=int(b.room_id),
             user=str(b.user),
             start_time=format_iso_datetime(b.start_time),
             end_time=format_iso_datetime(b.end_time),
@@ -293,7 +293,7 @@ def cancel_booking(booking_id: str, db: Session = Depends(get_db)):
 
     return BookingResponse(
         id=str(booking.id),
-        room_id=str(booking.room_id),
+        room_id=int(booking.room_id),
         user=str(booking.user),
         start_time=format_iso_datetime(booking.start_time),
         end_time=format_iso_datetime(booking.end_time),
@@ -323,7 +323,13 @@ def cancel_recurring_series(
     if now_str:
         cutoff = parse_iso_datetime(now_str)
     else:
-        cutoff = datetime.now()
+        # Determine cutoff based on room's local wall-clock time
+        first_booking = bookings[0]
+        room = db.query(Room).filter(Room.id == first_booking.room_id).first()
+        tz_name = first_booking.timezone or (room.timezone if room else "UTC")
+        tz = get_zoneinfo(tz_name)
+        now_instant = datetime.now(timezone.utc)
+        cutoff = now_instant.astimezone(tz).replace(tzinfo=None)
 
     cancelled_count = 0
     preserved_count = 0
@@ -371,9 +377,10 @@ def startup_db():
 
     if db.query(Room).count() == 0:
         seed_rooms = [
-            Room(id="room-1", name="Denver Boardroom", capacity=12, location="Floor 3 - West", timezone="America/Denver"),
-            Room(id="room-2", name="Berlin Sync Hub", capacity=8, location="Floor 2 - East", timezone="Europe/Berlin"),
-            Room(id="room-3", name="Quiet Pod Alpha", capacity=4, location="Floor 1 - North", timezone="UTC")
+            Room(id=3, name="Aurora", capacity=8, location="Floor 3 - West", timezone="America/Denver"),
+            Room(id=4, name="Basalt", capacity=4, location="Floor 2 - East", timezone="Europe/Berlin"),
+            Room(id=9, name="Cinder", capacity=12, location="Floor 1 - North", timezone="UTC"),
+            Room(id=17, name="Dune", capacity=6, location="Floor 4 - South", timezone="UTC")
         ]
         db.add_all(seed_rooms)
         db.commit()

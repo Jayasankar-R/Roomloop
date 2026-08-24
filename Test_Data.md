@@ -8,7 +8,7 @@ This document contains manual test cases and test data to verify all functionali
 
 ### TEST 1 — Get Rooms
 - **Endpoint**: `GET /rooms`
-- **Expected**: `200 OK` returning available rooms list matching Constraint C2.
+- **Expected**: `200 OK` returning available rooms list with integer IDs (e.g. `3, 4, 9, 17`) matching Constraint C2.
 
 ### TEST 2 — Get Users
 - **Endpoint**: `GET /users`
@@ -19,7 +19,7 @@ This document contains manual test cases and test data to verify all functionali
 - **Payload**:
   ```json
   {
-    "room_id": "room-1",
+    "room_id": 3,
     "user": "Alice1",
     "start_time": "2027-01-04T09:00:00",
     "end_time": "2027-01-04T10:00:00"
@@ -32,7 +32,7 @@ This document contains manual test cases and test data to verify all functionali
 - **Payload**:
   ```json
   {
-    "room_id": "room-1",
+    "room_id": 3,
     "user": "Bob1",
     "start_time": "2027-01-04T09:30:00",
     "end_time": "2027-01-04T10:30:00"
@@ -45,7 +45,7 @@ This document contains manual test cases and test data to verify all functionali
 - **Payload**:
   ```json
   {
-    "room_id": "room-1",
+    "room_id": 3,
     "user": "Bob1",
     "start_time": "2027-01-04T10:00:00",
     "end_time": "2027-01-04T11:00:00"
@@ -58,7 +58,7 @@ This document contains manual test cases and test data to verify all functionali
 - **Payload**:
   ```json
   {
-    "room_id": "room-1",
+    "room_id": 3,
     "user": "Alice1",
     "start_time": "2027-01-05T12:00:00",
     "end_time": "2027-01-05T11:00:00"
@@ -71,7 +71,7 @@ This document contains manual test cases and test data to verify all functionali
 - **Payload**:
   ```json
   {
-    "room_id": "room-1",
+    "room_id": 3,
     "user": "Alice1",
     "start_time": "2027-01-05T12:00:00",
     "end_time": "2027-01-05T12:00:00"
@@ -84,11 +84,11 @@ This document contains manual test cases and test data to verify all functionali
 - **Payload**:
   ```json
   {
-    "room_id": "room-2",
+    "room_id": 4,
     "user": "Alice1",
     "start_time": "2027-02-01T09:00:00",
     "end_time": "2027-02-01T10:00:00",
-    "repeat_rule": "weekly",
+    "weekly_repeat": true,
     "repeat_until": "2027-03-01",
     "timezone": "America/Denver"
   }
@@ -96,13 +96,13 @@ This document contains manual test cases and test data to verify all functionali
 - **Expected**: `200 OK`, returning `created_count: 5`, `skipped_count: 0`, and a `series_id`.
 
 ### TEST 9 — Recurring Series with Conflict Skipping
-1. Create single booking for `2027-04-12T09:00:00` to `10:00:00` on `room-1`.
+1. Create single booking for `2027-04-12T09:00:00` to `10:00:00` on `room_id: 3`.
 2. Post recurring series from `2027-04-05` to `2027-05-03` weekly at `09:00`.
 - **Expected**: `created_count: 4`, `skipped_count: 1` (Apr 12 slot skipped cleanly).
 
 ### TEST 10 — Same Time, Different Rooms
-- Create booking for `room-1` from `09:00` to `10:00`.
-- Create booking for `room-2` from `09:00` to `10:00`.
+- Create booking for `room_id: 3` from `09:00` to `10:00`.
+- Create booking for `room_id: 4` from `09:00` to `10:00`.
 - **Expected**: Both succeed cleanly.
 
 ### TEST 11 — Denver DST / Wall-Clock Time Preservation
@@ -110,11 +110,11 @@ This document contains manual test cases and test data to verify all functionali
 - **Payload**:
   ```json
   {
-    "room_id": "room-2",
+    "room_id": 4,
     "user": "Alice1",
     "start_time": "2026-10-26T09:00:00",
     "end_time": "2026-10-26T10:00:00",
-    "repeat_rule": "weekly",
+    "weekly_repeat": true,
     "repeat_until": "2026-11-16",
     "timezone": "America/Denver"
   }

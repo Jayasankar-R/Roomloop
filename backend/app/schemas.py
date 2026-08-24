@@ -1,50 +1,52 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
-from datetime import datetime, date
 
 class UserBase(BaseModel):
     email: str
     name: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class UserCreate(UserBase):
     id: Optional[str] = None
 
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
 class UserResponse(UserBase):
     id: str
 
+    model_config = ConfigDict(from_attributes=True)
+
 class RoomBase(BaseModel):
-    id: str
+    id: Optional[int] = None
     name: str
     capacity: int
     location: Optional[str] = None
     timezone: Optional[str] = "UTC"
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class RoomCreate(RoomBase):
-    pass
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
 
 class RoomResponse(BaseModel):
-    id: int | str
+    id: int
     name: str
     capacity: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class SingleBookingRequest(BaseModel):
-    room_id: str
+    room_id: int
     user: str
     start_time: str
     end_time: str
     timezone: Optional[str] = None
 
+    model_config = ConfigDict(extra="forbid")
+
 class RecurringBookingRequest(BaseModel):
-    room_id: str
+    room_id: int
     user: str
     start_time: str
     end_time: str
@@ -52,9 +54,11 @@ class RecurringBookingRequest(BaseModel):
     repeat_until: str # YYYY-MM-DD
     timezone: Optional[str] = None
 
+    model_config = ConfigDict(extra="forbid")
+
 class BookingResponse(BaseModel):
     id: str
-    room_id: str
+    room_id: int
     user: str
     start_time: str
     end_time: str
@@ -62,11 +66,11 @@ class BookingResponse(BaseModel):
     series_id: Optional[str] = None
     timezone: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class RecurringBookingResponse(BaseModel):
     series_id: str
     created_count: int
     skipped_count: int
     occurrences: List[BookingResponse]
+

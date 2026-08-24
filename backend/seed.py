@@ -27,11 +27,11 @@ def seed_db():
         # Seed Rooms
         existing_rooms = {r.id for r in db.query(Room).all()}
         dummy_rooms = [
-            Room(id="room_101", name="Apollo Conference Room", capacity=10, location="Floor 1", timezone="America/New_York"),
-            Room(id="room_102", name="Boardroom East", capacity=20, location="Floor 2", timezone="America/New_York"),
-            Room(id="room_103", name="Innovation Lab", capacity=6, location="Floor 3", timezone="Europe/London"),
-            Room(id="room_104", name="Focus Room 1", capacity=4, location="Floor 1", timezone="UTC"),
-            Room(id="room_105", name="Executive Suite", capacity=15, location="Floor 4", timezone="America/Los_Angeles"),
+            Room(id=101, name="Apollo Conference Room", capacity=10, location="Floor 1", timezone="America/New_York"),
+            Room(id=102, name="Boardroom East", capacity=20, location="Floor 2", timezone="America/New_York"),
+            Room(id=103, name="Innovation Lab", capacity=6, location="Floor 3", timezone="Europe/London"),
+            Room(id=104, name="Focus Room 1", capacity=4, location="Floor 1", timezone="UTC"),
+            Room(id=105, name="Executive Suite", capacity=15, location="Floor 4", timezone="America/Los_Angeles"),
         ]
         rooms_added = 0
         for room in dummy_rooms:
@@ -48,7 +48,7 @@ def seed_db():
             now_dt = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
             series_obj = RecurringSeries(
                 id=series_id_1,
-                room_id="room_101",
+                room_id=101,
                 user="alice@example.com",
                 recurrence_rule="WEEKLY",
                 start_date=now_dt,
@@ -66,7 +66,7 @@ def seed_db():
                 # Single confirmed booking today
                 Booking(
                     id=f"book_{uuid.uuid4().hex[:8]}",
-                    room_id="room_101",
+                    room_id=101,
                     user="alice@example.com",
                     start_time=now + timedelta(hours=2),
                     end_time=now + timedelta(hours=3),
@@ -76,7 +76,7 @@ def seed_db():
                 # Single confirmed booking tomorrow
                 Booking(
                     id=f"book_{uuid.uuid4().hex[:8]}",
-                    room_id="room_102",
+                    room_id=102,
                     user="bob@example.com",
                     start_time=now + timedelta(days=1, hours=4),
                     end_time=now + timedelta(days=1, hours=5),
@@ -86,7 +86,7 @@ def seed_db():
                 # Single booking in Innovation Lab (London timezone)
                 Booking(
                     id=f"book_{uuid.uuid4().hex[:8]}",
-                    room_id="room_103",
+                    room_id=103,
                     user="charlie@example.com",
                     start_time=now + timedelta(days=2, hours=1),
                     end_time=now + timedelta(days=2, hours=2),
@@ -96,7 +96,7 @@ def seed_db():
                 # Part of weekly series
                 Booking(
                     id=f"book_{uuid.uuid4().hex[:8]}",
-                    room_id="room_101",
+                    room_id=101,
                     user="alice@example.com",
                     start_time=now + timedelta(days=7),
                     end_time=now + timedelta(days=7, hours=1),
@@ -107,7 +107,7 @@ def seed_db():
                 # Cancelled booking example
                 Booking(
                     id=f"book_{uuid.uuid4().hex[:8]}",
-                    room_id="room_104",
+                    room_id=104,
                     user="diana@example.com",
                     start_time=now + timedelta(hours=5),
                     end_time=now + timedelta(hours=6),

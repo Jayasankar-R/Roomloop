@@ -4,7 +4,7 @@ from datetime import datetime
 
 def check_booking_conflict(
     db: Session,
-    room_id: str,
+    room_id: int,
     start_dt: datetime,
     end_dt: datetime,
     exclude_booking_id: str | None = None

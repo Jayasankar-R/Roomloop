@@ -19,7 +19,7 @@ class User(Base):
 class Room(Base):
     __tablename__ = "rooms"
 
-    id: Mapped[str] = mapped_column(String, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, index=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False)
     location: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -29,7 +29,7 @@ class RecurringSeries(Base):
     __tablename__ = "recurring_series"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, index=True)
-    room_id: Mapped[str] = mapped_column(String, ForeignKey("rooms.id"), nullable=False, index=True)
+    room_id: Mapped[int] = mapped_column(Integer, ForeignKey("rooms.id"), nullable=False, index=True)
     user: Mapped[str] = mapped_column(String, nullable=False)
     recurrence_rule: Mapped[str] = mapped_column(String, nullable=False, default="WEEKLY")
     start_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
@@ -40,7 +40,7 @@ class Booking(Base):
     __tablename__ = "bookings"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, index=True)
-    room_id: Mapped[str] = mapped_column(String, ForeignKey("rooms.id"), nullable=False, index=True)
+    room_id: Mapped[int] = mapped_column(Integer, ForeignKey("rooms.id"), nullable=False, index=True)
     user: Mapped[str] = mapped_column(String, nullable=False)
     start_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     end_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)

@@ -17,6 +17,13 @@
 - **Timezone & DST Boundary Preservation (R3 & Denver Issue)**:
   - Used Python's standard `zoneinfo` module to construct occurrences directly in local wall-clock time rather than converting to UTC and shifting back by fixed offsets.
   - This solves the Denver winter time bug mentioned in the Office Manager notes, ensuring recurring meetings consistently stay at 09:00 AM local time across DST transitions.
+- **Recurring Booking Contract & Request Validation**:
+  - The API schema uses `weekly_repeat: bool` (defaulting to `True`) to control weekly recurrence generation.
+  - Strict Pydantic v2 request validation (`extra="forbid"`) is enforced on all API request schemas (`SingleBookingRequest`, `RecurringBookingRequest`, `UserCreate`, `RoomCreate`). Any unrecognized or legacy fields (such as `repeat_rule: "weekly"`) are rejected with `HTTP 422 Unprocessable Entity` rather than being silently ignored.
+- **Database Concurrency & Race Guard (Pessimistic Room Locking)**:
+  - Added `SELECT ... FOR UPDATE` (`with_for_update()`) when fetching the `Room` row at the start of booking creation (`create_single_booking` and `create_recurring_booking`).
+  - Locking the parent `Room` row serializes all concurrent booking attempts for that specific room at the PostgreSQL database level.
+  - This eliminates double-booking race conditions even when no prior booking rows exist for the requested timeframe.
 - **Naive ISO Timestamp Formatting (Constraint C1)**:
   - Formatted API output strings as naive ISO format without UTC offset (e.g., `2026-07-02T09:00:00`) to ensure 100% compatibility with nightly reporting jobs.
 
