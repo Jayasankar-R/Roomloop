@@ -27,6 +27,16 @@ def get_zoneinfo(tz_name: str) -> ZoneInfo:
         # Default fallback if timezone unknown
         return ZoneInfo("UTC")
 
+def validate_timezone(tz_name: str) -> bool:
+    """
+    Returns True if tz_name is a valid IANA timezone string, False otherwise.
+    """
+    try:
+        ZoneInfo(tz_name)
+        return True
+    except Exception:
+        return False
+
 def generate_wall_clock_occurrences(
     start_dt: datetime,
     end_dt: datetime,

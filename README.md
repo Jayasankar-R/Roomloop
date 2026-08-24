@@ -74,7 +74,7 @@ pip install -r backend/requirements.txt
 ### 2. PostgreSQL Configuration (Environment Variables)
 By default, the application connects to PostgreSQL using:
 ```bash
-export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/RoomLoop"
+export DATABASE_URL="postgresql://<user>:<password>@localhost:5432/RoomLoop"
 ```
 
 ---

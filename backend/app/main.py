@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,13 +17,27 @@ from app.schemas import (
     UserCreate,
     UserResponse
 )
-from app.utils.timezone import parse_iso_datetime, format_iso_datetime, generate_wall_clock_occurrences
+from app.utils.timezone import parse_iso_datetime, format_iso_datetime, generate_wall_clock_occurrences, validate_timezone
 from app.modules.conflicts.service import check_booking_conflict
 
 from app.database import engine, Base
+from alembic.config import Config
+from alembic import command
+import os
 
-# Ensure all database tables exist
-Base.metadata.create_all(bind=engine)
+# Execute Alembic database migrations on startup
+def run_migrations():
+    try:
+        alembic_cfg_path = os.path.join(os.path.dirname(__file__), "..", "..", "alembic.ini")
+        if os.path.exists(alembic_cfg_path):
+            alembic_cfg = Config(alembic_cfg_path)
+            command.upgrade(alembic_cfg, "head")
+        else:
+            Base.metadata.create_all(bind=engine)
+    except Exception:
+        Base.metadata.create_all(bind=engine)
+
+run_migrations()
 
 app = FastAPI(
     title="RoomLoop API",
@@ -44,29 +58,26 @@ router = APIRouter()
 
 @router.get("/users", response_model=List[UserResponse])
 def get_users(db: Session = Depends(get_db)):
-    """
-    Get list of all users.
-    """
-    return db.query(User).all()
+    users = db.query(User).all()
+    return users
 
 @router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def create_user(req: UserCreate, db: Session = Depends(get_db)):
-    """
-    Create a new user.
-    """
-    existing = db.query(User).filter(User.email == req.email).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="User with this email already exists")
-
-    user_obj = User(
-        id=req.id or str(uuid.uuid4()),
-        email=req.email,
-        name=req.name
+def create_user(user_in: UserCreate, db: Session = Depends(get_db)):
+    if not user_in.email or not user_in.email.strip():
+        raise HTTPException(status_code=400, detail="User email cannot be empty")
+    db_user = db.query(User).filter(User.email == user_in.email).first()
+    if db_user:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    user = User(
+        id=user_in.id or f"usr-{uuid.uuid4()}",
+        email=user_in.email,
+        name=user_in.name
     )
-    db.add(user_obj)
+    db.add(user)
     db.commit()
-    db.refresh(user_obj)
-    return user_obj
+    db.refresh(user)
+    return user
 
 @router.get("/rooms", response_model=List[RoomResponse])
 def get_rooms(db: Session = Depends(get_db)):
@@ -102,11 +113,17 @@ def get_bookings(room_id: str | None = None, db: Session = Depends(get_db)):
 def create_single_booking(req: SingleBookingRequest, db: Session = Depends(get_db)):
     """
     Creates a single booking.
-    Checks room existence and conflict rule R4 / R5.
+    Checks room existence, empty user, invalid timezone, datetime format, and conflict rule R4 / R5.
     """
+    if not req.user or not req.user.strip():
+        raise HTTPException(status_code=400, detail="User field cannot be empty")
+
     room = db.query(Room).filter(Room.id == req.room_id).first()
     if not room:
         raise HTTPException(status_code=404, detail="Room not found")
+
+    if req.timezone and not validate_timezone(req.timezone):
+        raise HTTPException(status_code=400, detail="Invalid timezone specified")
 
     try:
         start_dt = parse_iso_datetime(req.start_time)
@@ -156,9 +173,18 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
     - Skips conflicting occurrences (R1 + skip conflict logic).
     - Transactional creation.
     """
+    if not req.user or not req.user.strip():
+        raise HTTPException(status_code=400, detail="User field cannot be empty")
+
     room = db.query(Room).filter(Room.id == req.room_id).first()
     if not room:
         raise HTTPException(status_code=404, detail="Room not found")
+
+    if req.timezone and not validate_timezone(req.timezone):
+        raise HTTPException(status_code=400, detail="Invalid timezone specified")
+
+    if req.weekly_repeat is None:
+        raise HTTPException(status_code=400, detail="Invalid recurrence rule")
 
     try:
         start_dt = parse_iso_datetime(req.start_time)
@@ -170,18 +196,21 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
     if end_dt <= start_dt:
         raise HTTPException(status_code=400, detail="End time must be after start time")
 
+    if repeat_until_date < start_dt.date():
+        raise HTTPException(status_code=400, detail="repeat_until date cannot be before start_time date")
+
+    # Limit maximum recurrence series length to 1 year (366 days)
+    if repeat_until_date > start_dt.date() + timedelta(days=366):
+        raise HTTPException(status_code=400, detail="Recurrence range exceeds maximum allowed limit of 1 year")
+
     tz_name: str = str(req.timezone or room.timezone or "UTC")
     
-    # Generate all candidate wall-clock occurrences
-    candidate_occurrences = generate_wall_clock_occurrences(
-        start_dt, end_dt, repeat_until_date, tz_name
-    )
-
     series_id = f"series-{uuid.uuid4()}"
     created_bookings = []
     skipped_count = 0
 
     try:
+        # Step 1: Create RecurringSeries
         series_obj = RecurringSeries(
             id=series_id,
             room_id=req.room_id,
@@ -191,8 +220,16 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
             end_date=datetime.combine(repeat_until_date, datetime.max.time()),
         )
         db.add(series_obj)
+
+        # Step 2: flush() parent record to PostgreSQL within the open transaction
         db.flush()
 
+        # Step 3: Generate occurrences
+        candidate_occurrences = generate_wall_clock_occurrences(
+            start_dt, end_dt, repeat_until_date, tz_name
+        )
+
+        # Step 4 & 5: Check conflicts & Create non-conflicting bookings
         for occ_start, occ_end in candidate_occurrences:
             if check_booking_conflict(db, req.room_id, occ_start, occ_end):
                 skipped_count += 1
@@ -211,7 +248,11 @@ def create_recurring_booking(req: RecurringBookingRequest, db: Session = Depends
             db.add(b)
             created_bookings.append(b)
 
+        # Step 6: commit() single transaction
         db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Failed to create recurring series: {str(e)}")

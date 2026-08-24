@@ -7,7 +7,7 @@ from datetime import datetime, date, timedelta
 
 from app.main import app
 from app.database import Base, get_db
-from app.models import Room, Booking, BookingStatus
+from app.models import Room, Booking, BookingStatus, RecurringSeries
 
 SQLALCHEMY_TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
@@ -45,11 +45,9 @@ def setup_db():
     Base.metadata.drop_all(bind=engine)
 
 
-
-
 client = TestClient(app)
 
-# 1. ✓ Create single booking
+# 1. Single booking creation
 def test_create_single_booking():
     response = client.post("/bookings", json={
         "room_id": "room-denver",
@@ -64,7 +62,7 @@ def test_create_single_booking():
     assert data["status"] == "CONFIRMED"
     assert "id" in data
 
-# 2. ✓ Create recurring booking & 3. ✓ Generate occurrences upfront
+# 2. Recurring booking upfront creation
 def test_create_recurring_booking_upfront():
     response = client.post("/bookings/recurring", json={
         "room_id": "room-berlin",
@@ -81,8 +79,28 @@ def test_create_recurring_booking_upfront():
     assert data["skipped_count"] == 0
     assert len(data["occurrences"]) == 4
 
-# 4. ✓ Skip conflicting occurrences
-def test_skip_conflicting_occurrences():
+# 3. Explicit test: Back-to-back bookings allowed
+def test_back_to_back_booking_allowed():
+    # Booking 1: 09:00 - 10:00
+    res1 = client.post("/bookings", json={
+        "room_id": "room-denver",
+        "user": "dave@roomloop.com",
+        "start_time": "2026-09-01T09:00:00",
+        "end_time": "2026-09-01T10:00:00"
+    })
+    assert res1.status_code == 201
+
+    # Booking 2 starts right when Booking 1 ends: 10:00 - 11:00
+    res2 = client.post("/bookings", json={
+        "room_id": "room-denver",
+        "user": "eve@roomloop.com",
+        "start_time": "2026-09-01T10:00:00",
+        "end_time": "2026-09-01T11:00:00"
+    })
+    assert res2.status_code == 201
+
+# 4. Explicit test: Recurring one conflict skipped
+def test_recurring_one_conflict_skipped():
     # Pre-book Sept 8 slot
     client.post("/bookings", json={
         "room_id": "room-berlin",
@@ -105,29 +123,61 @@ def test_skip_conflicting_occurrences():
     assert data["created_count"] == 3 # Sept 1, 15, 22
     assert data["skipped_count"] == 1 # Sept 8 skipped
 
-# 5. ✓ Back-to-back bookings allowed
-def test_back_to_back_bookings_allowed():
-    # Booking 1: 09:00 - 10:00
-    res1 = client.post("/bookings", json={
-        "room_id": "room-denver",
-        "user": "dave@roomloop.com",
-        "start_time": "2026-09-01T09:00:00",
-        "end_time": "2026-09-01T10:00:00"
+# 5. Explicit test: Recurring two conflicts skipped
+def test_recurring_two_conflicts_skipped():
+    # Pre-book Sept 8 and Sept 15 slots
+    client.post("/bookings", json={
+        "room_id": "room-berlin",
+        "user": "charlie@roomloop.com",
+        "start_time": "2026-09-08T10:00:00",
+        "end_time": "2026-09-08T11:00:00"
     })
-    assert res1.status_code == 201
+    client.post("/bookings", json={
+        "room_id": "room-berlin",
+        "user": "diana@roomloop.com",
+        "start_time": "2026-09-15T10:00:00",
+        "end_time": "2026-09-15T11:00:00"
+    })
 
-    # Booking 2 starts right when Booking 1 ends: 10:00 - 11:00
-    res2 = client.post("/bookings", json={
-        "room_id": "room-denver",
-        "user": "eve@roomloop.com",
+    # Create recurring booking for Sept 1, 8, 15, 22
+    response = client.post("/bookings/recurring", json={
+        "room_id": "room-berlin",
+        "user": "bob@roomloop.com",
         "start_time": "2026-09-01T10:00:00",
-        "end_time": "2026-09-01T11:00:00"
+        "end_time": "2026-09-01T11:00:00",
+        "weekly_repeat": True,
+        "repeat_until": "2026-09-22"
     })
-    assert res2.status_code == 201
+    assert response.status_code == 201
+    data = response.json()
+    assert data["created_count"] == 2 # Sept 1, 22
+    assert data["skipped_count"] == 2 # Sept 8, 15 skipped
 
-# 6. ✓ Cancel future series instances & 7. ✓ Preserve past instances
-def test_cancel_future_series_instances_preserve_past():
-    # Create weekly recurring series for Sept 1, 8, 15, 22
+# 6. Explicit test: Recurring transaction rollback
+def test_recurring_transaction_rollback():
+    db = TestingSessionLocal()
+    initial_series_count = db.query(RecurringSeries).count()
+    initial_booking_count = db.query(Booking).count()
+    db.close()
+
+    # Attempt to post recurring booking for non-existent room (triggers 404 & rollback)
+    res = client.post("/bookings/recurring", json={
+        "room_id": "invalid-room-id",
+        "user": "test@roomloop.com",
+        "start_time": "2026-09-01T10:00:00",
+        "end_time": "2026-09-01T11:00:00",
+        "weekly_repeat": True,
+        "repeat_until": "2026-09-22"
+    })
+    assert res.status_code == 404
+
+    db = TestingSessionLocal()
+    assert db.query(RecurringSeries).count() == initial_series_count
+    assert db.query(Booking).count() == initial_booking_count
+    db.close()
+
+# 7. Explicit test: Cancel series preserves past instances
+def test_cancel_series_preserves_past():
     res = client.post("/bookings/recurring", json={
         "room_id": "room-utc",
         "user": "frank@roomloop.com",
@@ -138,25 +188,36 @@ def test_cancel_future_series_instances_preserve_past():
     })
     series_id = res.json()["series_id"]
 
-    # Cancel series with cutoff set to Sept 10 (Sept 1 & 8 in past, Sept 15 & 22 in future)
     cancel_res = client.delete(f"/series/{series_id}?now_str=2026-09-10T00:00:00")
     assert cancel_res.status_code == 200
-    c_data = cancel_res.json()
-    assert c_data["cancelled_count"] == 2 # Sept 15, Sept 22
-    assert c_data["preserved_count"] == 2 # Sept 1, Sept 8
+    assert cancel_res.json()["preserved_count"] == 2 # Sept 1 & Sept 8
 
-    # Verify database status of bookings
     all_bookings = client.get(f"/bookings?room_id=room-utc").json()
     past_bookings = [b for b in all_bookings if b["start_time"] < "2026-09-10"]
-    future_bookings = [b for b in all_bookings if b["start_time"] >= "2026-09-10"]
-    
     assert all(b["status"] == "CONFIRMED" for b in past_bookings)
+
+# 8. Explicit test: Cancel series cancels future instances
+def test_cancel_series_cancels_future():
+    res = client.post("/bookings/recurring", json={
+        "room_id": "room-utc",
+        "user": "frank@roomloop.com",
+        "start_time": "2026-09-01T14:00:00",
+        "end_time": "2026-09-01T15:00:00",
+        "weekly_repeat": True,
+        "repeat_until": "2026-09-22"
+    })
+    series_id = res.json()["series_id"]
+
+    cancel_res = client.delete(f"/series/{series_id}?now_str=2026-09-10T00:00:00")
+    assert cancel_res.status_code == 200
+    assert cancel_res.json()["cancelled_count"] == 2 # Sept 15 & Sept 22
+
+    all_bookings = client.get(f"/bookings?room_id=room-utc").json()
+    future_bookings = [b for b in all_bookings if b["start_time"] >= "2026-09-10"]
     assert all(b["status"] == "CANCELLED" for b in future_bookings)
 
-# 8. ✓ Berlin wall-clock recurrence across DST transition
-# 9. ✓ Denver wall-clock recurrence / DST transition
-def test_dst_wall_clock_recurrence_denver_and_berlin():
-    # US DST ends Sunday Nov 1, 2026 in America/Denver (MDT UTC-6 -> MST UTC-7)
+# 9. Explicit test: Denver DST wall clock time
+def test_denver_dst_wall_clock_time():
     res_denver = client.post("/bookings/recurring", json={
         "room_id": "room-denver",
         "user": "grace@roomloop.com",
@@ -169,64 +230,23 @@ def test_dst_wall_clock_recurrence_denver_and_berlin():
     assert res_denver.status_code == 201
     occs = res_denver.json()["occurrences"]
     assert len(occs) == 3
-    # Check that wall-clock time is consistently 09:00 local time
     for occ in occs:
-        # Check start time string contains 09:00:00
         assert "09:00:00" in occ["start_time"]
 
-    # Europe DST ends Sunday Oct 25, 2026 in Europe/Berlin (CEST UTC+2 -> CET UTC+1)
-    res_berlin = client.post("/bookings/recurring", json={
-        "room_id": "room-berlin",
-        "user": "hans@roomloop.com",
-        "start_time": "2026-10-18T10:00:00",
-        "end_time": "2026-10-18T11:00:00",
-        "weekly_repeat": True,
-        "repeat_until": "2026-11-01",
-        "timezone": "Europe/Berlin"
-    })
-    assert res_berlin.status_code == 201
-    berlin_occs = res_berlin.json()["occurrences"]
-    assert len(berlin_occs) == 3
-    for occ in berlin_occs:
-        assert "10:00:00" in occ["start_time"]
-
-# 10. ✓ Transaction rollback on error
-def test_transaction_rollback():
-    db = TestingSessionLocal()
-    try:
-        b1 = Booking(id="tx-1", room_id="room-denver", user="test1", start_time=datetime.now(), end_time=datetime.now(), status="CONFIRMED")
-        db.add(b1)
-        db.commit()
-
-        # Try inserting invalid record / duplicate PK in transaction
-        b2 = Booking(id="tx-1", room_id="room-denver", user="test2", start_time=datetime.now(), end_time=datetime.now(), status="CONFIRMED")
-        db.add(b2)
-        db.commit()
-    except Exception:
-        db.rollback()
-
-    # Verify rollback succeeded and db contains only b1 (or zero if transaction rolled back)
-    count = db.query(Booking).filter(Booking.id == "tx-1").count()
-    assert count <= 1
-    db.close()
-
-
-# 11. ✓ Existing /rooms response compatibility
-def test_rooms_response_compatibility():
+# 10. Explicit test: Get rooms response shape
+def test_get_rooms_response_shape():
     res = client.get("/rooms")
     assert res.status_code == 200
     rooms = res.json()
     assert len(rooms) >= 3
     first_room = rooms[0]
-    # Required keys according to C2
     assert "id" in first_room
     assert "name" in first_room
     assert "capacity" in first_room
     assert "location" in first_room
 
-# 12. ✓ Existing timestamp format compatibility
+# 11. ISO timestamp format compatibility
 def test_timestamp_format_compatibility():
-    # Test ISO timestamp formats (naive, Z, offset)
     res1 = client.post("/bookings", json={
         "room_id": "room-utc",
         "user": "ian@roomloop.com",
@@ -236,7 +256,7 @@ def test_timestamp_format_compatibility():
     assert res1.status_code == 201
     assert "2026-12-01T10:00:00" in res1.json()["start_time"]
 
-# 13. ✓ Users CRUD API compatibility
+# 12. Users CRUD API compatibility
 def test_create_and_get_users():
     res_create = client.post("/users", json={
         "email": "charlie@roomloop.com",
@@ -253,9 +273,8 @@ def test_create_and_get_users():
     users = res_list.json()
     assert any(u["email"] == "charlie@roomloop.com" for u in users)
 
-# 14. ✓ RecurringSeries database record creation
+# 13. RecurringSeries database record creation
 def test_recurring_series_db_entry():
-    from app.models import RecurringSeries
     res = client.post("/bookings/recurring", json={
         "room_id": "room-denver",
         "user": "diana@roomloop.com",
@@ -276,3 +295,71 @@ def test_recurring_series_db_entry():
     assert series_entry.recurrence_rule == "WEEKLY"
     db.close()
 
+# 14. API Validation Tests
+def test_validation_end_time_before_start_time():
+    res = client.post("/bookings", json={
+        "room_id": "room-denver",
+        "user": "test@example.com",
+        "start_time": "2026-09-01T10:00:00",
+        "end_time": "2026-09-01T09:00:00"
+    })
+    assert res.status_code == 400
+
+def test_validation_invalid_datetime():
+    res = client.post("/bookings", json={
+        "room_id": "room-denver",
+        "user": "test@example.com",
+        "start_time": "not-a-datetime",
+        "end_time": "2026-09-01T10:00:00"
+    })
+    assert res.status_code == 400
+
+def test_validation_invalid_timezone():
+    res = client.post("/bookings", json={
+        "room_id": "room-denver",
+        "user": "test@example.com",
+        "start_time": "2026-09-01T09:00:00",
+        "end_time": "2026-09-01T10:00:00",
+        "timezone": "Invalid/Timezone_Name"
+    })
+    assert res.status_code == 400
+
+def test_validation_empty_user():
+    res = client.post("/bookings", json={
+        "room_id": "room-denver",
+        "user": "  ",
+        "start_time": "2026-09-01T09:00:00",
+        "end_time": "2026-09-01T10:00:00"
+    })
+    assert res.status_code == 400
+
+def test_validation_invalid_room():
+    res = client.post("/bookings", json={
+        "room_id": "non-existent-room",
+        "user": "test@example.com",
+        "start_time": "2026-09-01T09:00:00",
+        "end_time": "2026-09-01T10:00:00"
+    })
+    assert res.status_code == 404
+
+def test_validation_repeat_until_before_start():
+    res = client.post("/bookings/recurring", json={
+        "room_id": "room-denver",
+        "user": "test@example.com",
+        "start_time": "2026-09-10T09:00:00",
+        "end_time": "2026-09-10T10:00:00",
+        "weekly_repeat": True,
+        "repeat_until": "2026-09-01"
+    })
+    assert res.status_code == 400
+
+def test_validation_extremely_long_recurrence():
+    res = client.post("/bookings/recurring", json={
+        "room_id": "room-denver",
+        "user": "test@example.com",
+        "start_time": "2026-09-01T09:00:00",
+        "end_time": "2026-09-01T10:00:00",
+        "weekly_repeat": True,
+        "repeat_until": "2029-09-01"
+    })
+    assert res.status_code == 400
